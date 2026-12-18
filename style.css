@@ -677,8 +677,6 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 20px;
   background: linear-gradient(160deg, rgba(42, 19, 80, 0.82), rgba(20, 12, 46, 0.86));
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
   box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.6);
   animation: card-in 0.6s var(--ease-back) both;
 }

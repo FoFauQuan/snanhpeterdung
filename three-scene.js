@@ -3,7 +3,7 @@
 //  2. A full-screen background of floating 3D hearts, gift boxes and gold dust
 // main.js tells this module when the candles are blown out or relit via window events.
 import * as THREE from "three";
-import { reducedMotion, isSmall, PALETTE, rand, pick, heartGeometry, createRenderer, createEnvironment, heartMaterial } from "./three-common.js";
+import { reducedMotion, isSmall, PALETTE, rand, pick, heartGeometry, createRenderer, createEnvironment, heartMaterial, setLowQuality } from "./three-common.js";
 import { createCakeScene } from "./cake3d.js";
 
 const PHOTO_URL = "assets/peter-dung.jpg";
@@ -164,7 +164,8 @@ function createGift() {
 }
 
 function createBackgroundScene(canvas) {
-  const renderer = createRenderer(canvas);
+  // Full-screen canvas: skip antialiasing, it is the most expensive one to fill
+  const renderer = createRenderer(canvas, { antialias: false });
   const scene = new THREE.Scene();
   scene.environment = createEnvironment(renderer);
   scene.fog = new THREE.Fog(0x1a0f3a, 14, 34);
@@ -199,8 +200,8 @@ function createBackgroundScene(canvas) {
 
   const floaters = [];
   const heartColors = [PALETTE.rose, PALETTE.pink, PALETTE.red, PALETTE.pink, PALETTE.gold];
-  const heartCount = isSmall ? 9 : 16;
-  const giftCount = isSmall ? 3 : 6;
+  const heartCount = isSmall ? 6 : 10;
+  const giftCount = isSmall ? 2 : 4;
 
   function addFloater(mesh, scale) {
     const z = rand(-12, 2);
@@ -222,7 +223,7 @@ function createBackgroundScene(canvas) {
   for (let i = 0; i < giftCount; i++) addFloater(createGift(), rand(0.6, 1.0));
 
   // Gold dust
-  const dustCount = isSmall ? 250 : 600;
+  const dustCount = isSmall ? 150 : 300;
   const dustPositions = new Float32Array(dustCount * 3);
   for (let i = 0; i < dustCount; i++) dustPositions.set([rand(-22, 22), rand(-14, 14), rand(-18, 6)], i * 3);
   const dustGeometry = new THREE.BufferGeometry();
@@ -237,7 +238,7 @@ function createBackgroundScene(canvas) {
   const burstHearts = [];
   const burstMaterials = [PALETTE.rose, PALETTE.pink, PALETTE.red, PALETTE.gold].map(heartMaterial);
 
-  function burst(count = isSmall ? 26 : 46) {
+  function burst(count = isSmall ? 12 : 20) {
     for (let i = 0; i < count; i++) {
       const heart = new THREE.Mesh(heartGeometry, pick(burstMaterials));
       heart.position.set(rand(-0.5, 0.5), -1.5, rand(0, 2));
@@ -259,11 +260,11 @@ function createBackgroundScene(canvas) {
     if (!reducedMotion) burst();
   });
   window.addEventListener("birthday:avatar-click", () => {
-    if (!reducedMotion) burst(14);
+    if (!reducedMotion) burst(8);
   });
 
   // 3D confetti shower over the whole screen when the candles are blown out
-  const CONFETTI_MAX = isSmall ? 180 : 360;
+  const CONFETTI_MAX = isSmall ? 80 : 150;
   const confetti = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(0.34, 0.18),
     new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.45, metalness: 0.35 }),
@@ -396,7 +397,11 @@ async function boot() {
     const canvas = document.querySelector(selector);
     if (!canvas) return;
     try {
-      frames.push(create(canvas));
+      const frame = create(canvas);
+      // Skip drawing a canvas while it is scrolled out of view
+      let visible = true;
+      new IntersectionObserver(([entry]) => (visible = entry.isIntersecting)).observe(canvas);
+      frames.push((t, dt) => visible && frame(t, dt));
       onReady(canvas);
     } catch (error) {
       console.warn(`3D ${selector} disabled:`, error);
@@ -422,9 +427,20 @@ async function boot() {
   window.addEventListener("birthday:relight", () => (celebrating = false));
 
   const clock = new THREE.Clock();
+  // If frames keep running slow (under ~40 fps for 2 seconds), drop to 1× resolution once
+  let slowTime = 0;
+  let lowered = false;
   const loop = () => {
-    const dt = Math.min(clock.getDelta(), 0.05);
+    const raw = clock.getDelta();
+    const dt = Math.min(raw, 0.05);
     const t = clock.elapsedTime;
+    if (!lowered && t > 3) {
+      slowTime = raw > 0.025 && raw < 0.5 ? slowTime + raw : Math.max(0, slowTime - raw);
+      if (slowTime > 2) {
+        lowered = true;
+        setLowQuality();
+      }
+    }
     frames.forEach((frame) => frame(t, dt));
   };
   // requestAnimationFrame pauses on its own while the tab is hidden

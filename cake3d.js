@@ -2,6 +2,7 @@
 // a name band, a heart topper and five candles that can be blown out and relit.
 // Listens to the page's birthday:countdown / birthday:celebrate / birthday:relight events.
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createRenderer, createEnvironment, heartGeometry, PALETTE, rand, pick, reducedMotion, isSmall } from "./three-common.js";
 
 const NAME = "Peter Dũng";
@@ -127,7 +128,7 @@ export function createCakeScene(canvas) {
   const key = new THREE.DirectionalLight(0xfff0dc, 2.4);
   key.position.set(4, 9, 6);
   key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.mapSize.set(512, 512);
   Object.assign(key.shadow.camera, { left: -4, right: 4, top: 6, bottom: -2, near: 1, far: 25 });
   key.shadow.bias = -0.0008;
   key.shadow.normalBias = 0.02;
@@ -188,7 +189,7 @@ export function createCakeScene(canvas) {
   scene.add(floorRing, floorRing2);
 
   // ----- Tiers -----
-  const creamMat = new THREE.MeshPhysicalMaterial({ color: 0xfffaf2, roughness: 0.45, clearcoat: 0.4, sheen: 0.5, sheenColor: new THREE.Color(0xffffff) });
+  const creamMat = new THREE.MeshStandardMaterial({ color: 0xfffaf2, roughness: 0.45 });
   const dollopGeo = new THREE.SphereGeometry(0.13, 18, 12);
   const dollopTopGeo = new THREE.ConeGeometry(0.085, 0.16, 14);
   const pearlGeo = new THREE.SphereGeometry(0.075, 14, 10);
@@ -207,7 +208,7 @@ export function createCakeScene(canvas) {
     group.position.y = base;
     cake.add(group);
 
-    const bodyMat = new THREE.MeshPhysicalMaterial({ color: tier.body, roughness: 0.55, sheen: 0.8, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xffffff) });
+    const bodyMat = new THREE.MeshStandardMaterial({ color: tier.body, roughness: 0.55 });
     const body = new THREE.Mesh(tierGeometry(r, h), bodyMat);
     body.castShadow = body.receiveShadow = true;
 
@@ -226,23 +227,24 @@ export function createCakeScene(canvas) {
     // Drips running down the side
     const dripCount = Math.round(r * 15);
     const dripR = 0.07 + r * 0.008;
+    const dripParts = [];
     for (let i = 0; i < dripCount; i++) {
       const a = (i / dripCount) * Math.PI * 2 + rand(-0.06, 0.06);
       const front = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < FRONT_CLEAR && tier.band;
       const len = Math.round((front ? rand(0.04, 0.16) : rand(0.1, h * 0.5)) * 20) / 20;
       const keyName = `${dripR.toFixed(3)}:${len}`;
       if (!dripCache.has(keyName)) dripCache.set(keyName, new THREE.CapsuleGeometry(dripR, len, 6, 12));
-      const drip = new THREE.Mesh(dripCache.get(keyName), dripMat);
-      drip.position.set(Math.sin(a) * (r + 0.02), h - 0.14 - len / 2, Math.cos(a) * (r + 0.02));
-      drip.castShadow = true;
-      group.add(drip);
+      dripParts.push(dripCache.get(keyName).clone().translate(Math.sin(a) * (r + 0.02), h - 0.14 - len / 2, Math.cos(a) * (r + 0.02)));
     }
+    const drips = new THREE.Mesh(mergeGeometries(dripParts), dripMat);
+    drips.castShadow = true;
+    group.add(drips);
 
     // Pearl border along the bottom
     const pearlCount = Math.round((Math.PI * 2 * r) / 0.155);
     const pearls = new THREE.InstancedMesh(
       pearlGeo,
-      new THREE.MeshPhysicalMaterial({ color: tier.pearl, metalness: 0.35, roughness: 0.15, clearcoat: 1, iridescence: 0.6 }),
+      new THREE.MeshStandardMaterial({ color: tier.pearl, metalness: 0.35, roughness: 0.15 }),
       pearlCount
     );
     for (let i = 0; i < pearlCount; i++) {
@@ -418,7 +420,7 @@ export function createCakeScene(canvas) {
   }
 
   // ----- Sparkler fountain (while celebrating) -----
-  const SPARK_MAX = isSmall ? 900 : 1600;
+  const SPARK_MAX = isSmall ? 300 : 500;
   const sparkPos = new Float32Array(SPARK_MAX * 3);
   const sparkCol = new Float32Array(SPARK_MAX * 3);
   const sparkVel = new Float32Array(SPARK_MAX * 3);
@@ -442,7 +444,9 @@ export function createCakeScene(canvas) {
   scene.add(sparks);
   const sparkColors = [0xffd36e, 0xfff3c4, 0xff6fae, 0xffffff, 0xffb347].map((c) => new THREE.Color(c));
   let sparkCursor = 0;
+  let sparksActive = false;
   function emitSpark(origin, speed = 1) {
+    sparksActive = true;
     const i = sparkCursor;
     sparkCursor = (sparkCursor + 1) % SPARK_MAX;
     const a = Math.random() * Math.PI * 2;
@@ -591,19 +595,21 @@ export function createCakeScene(canvas) {
     // Sparkler fountain from the heart topper
     if (celebrateT >= 0 && motion) {
       celebrateT += dt;
-      const rate = celebrateT < 4 ? 420 : 70;
+      const rate = celebrateT < 3 ? 150 : 0;
       heart.getWorldPosition(sparkOrigin);
       sparkOrigin.y += 0.35;
       for (let n = Math.round(rate * dt); n > 0; n--) emitSpark(sparkOrigin, celebrateT < 0.6 ? 1.3 : 1);
       // Side fountains from the bottom tier for the first seconds
-      if (celebrateT < 3.5) {
+      if (celebrateT < 2) {
         for (let k = 0; k < 2; k++) {
           tmp.set(k ? 2.3 : -2.3, 1.4, 0.6);
-          for (let n = Math.round(110 * dt); n > 0; n--) emitSpark(tmp, 0.8);
+          for (let n = Math.round(40 * dt); n > 0; n--) emitSpark(tmp, 0.8);
         }
       }
     }
-    for (let i = 0; i < SPARK_MAX; i++) {
+    let sparksAlive = false;
+    for (let i = 0; sparksActive && i < SPARK_MAX; i++) {
+      if (sparkLife[i] > 0) sparksAlive = true;
       if (sparkLife[i] <= 0) {
         sparkCol[i * 3] = sparkCol[i * 3 + 1] = sparkCol[i * 3 + 2] = 0;
         continue;
@@ -619,8 +625,12 @@ export function createCakeScene(canvas) {
       sparkCol[j + 1] = sparkBase[j + 1] * fade;
       sparkCol[j + 2] = sparkBase[j + 2] * fade;
     }
-    sparkGeo.attributes.position.needsUpdate = true;
-    sparkGeo.attributes.color.needsUpdate = true;
+    // Only upload the buffers while sparks are flying (and once more to clear them)
+    if (sparksActive) {
+      sparkGeo.attributes.position.needsUpdate = true;
+      sparkGeo.attributes.color.needsUpdate = true;
+    }
+    sparksActive = sparksAlive;
 
     // Shockwave
     if (shockT < 1) {

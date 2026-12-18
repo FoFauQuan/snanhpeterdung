@@ -48,9 +48,18 @@ export function createHeartGeometry(depth = 4) {
 
 export const heartGeometry = createHeartGeometry();
 
-export function createRenderer(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+// Every renderer, so the page can lower the resolution of all of them when frames run slow
+export const renderers = [];
+const MAX_PIXEL_RATIO = 1.5;
+
+export function setLowQuality() {
+  renderers.forEach((r) => r.setPixelRatio(1));
+}
+
+export function createRenderer(canvas, { antialias = true } = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
+  renderers.push(renderer);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.1;

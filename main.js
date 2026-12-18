@@ -1,5 +1,4 @@
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-const finePointer = window.matchMedia("(pointer: fine)");
 const random = (min, max) => min + Math.random() * (max - min);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -117,7 +116,7 @@ const confetti = (() => {
 
   return {
     // Upward fan by default; spread = 2π gives a full circle (balloon pop)
-    burst(x, y, count = 180, { spread = Math.PI * 0.95, speed = 10, colors } = {}) {
+    burst(x, y, count = 70, { spread = Math.PI * 0.95, speed = 10, colors } = {}) {
       for (let i = 0; i < count; i++) {
         const angle = -Math.PI / 2 + (Math.random() - 0.5) * spread;
         const velocity = random(speed * 0.4, speed * 1.5);
@@ -152,7 +151,7 @@ const fireworks = (() => {
 
   const pickPalette = () => palettes[Math.floor(Math.random() * palettes.length)];
 
-  function explode(x, y, palette = pickPalette(), count = Math.round(random(70, 110))) {
+  function explode(x, y, palette = pickPalette(), count = Math.round(random(36, 56))) {
     const ring = Math.random() < 0.35;
     for (let i = 0; i < count; i++) {
       const angle = (Math.PI * 2 * i) / count + random(-0.05, 0.05);
@@ -184,25 +183,6 @@ const fireworks = (() => {
       vy: -Math.sqrt(2 * GRAVITY * (height + 10 - targetY)),
       palette: pickPalette(),
     });
-    start();
-  }
-
-  // Tiny short-lived sparks, used for the pointer trail
-  function glitter(x, y) {
-    for (let i = 0; i < 2; i++) {
-      sparks.push({
-        x,
-        y,
-        px: x,
-        py: y,
-        vx: random(-0.6, 0.6),
-        vy: random(-0.6, 0.4),
-        life: 1,
-        decay: random(0.03, 0.05),
-        width: random(1.2, 2),
-        color: Math.random() < 0.5 ? "#ffd36e" : "#ffffff",
-      });
-    }
     start();
   }
 
@@ -275,7 +255,6 @@ const fireworks = (() => {
   return {
     launch,
     explode,
-    glitter,
     show(count) {
       for (let i = 0; i < count; i++) setTimeout(launch, i * random(220, 420));
     },
@@ -438,7 +417,7 @@ function setupBalloons() {
   });
 }
 
-// Tap the sky for a firework; on desktop the pointer leaves a glitter trail
+// Tap the sky for a firework
 function setupSkyEffects() {
   if (reducedMotion.matches) return;
 
@@ -446,16 +425,6 @@ function setupSkyEffects() {
     if (event.target.closest("button, .cake, .balloon, .wish, .avatar")) return;
     fireworks.explode(event.clientX, event.clientY);
   });
-
-  if (finePointer.matches) {
-    let last = 0;
-    document.addEventListener("pointermove", (event) => {
-      const now = performance.now();
-      if (now - last < 40) return;
-      last = now;
-      fireworks.glitter(event.clientX, event.clientY);
-    });
-  }
 }
 
 // Type text into an element; resolves false if cancelled
@@ -518,7 +487,7 @@ function setupCandles() {
     if (!reducedMotion.matches) {
       const rect = cake.getBoundingClientRect();
       confetti.burst(rect.left + rect.width / 2, rect.top + rect.height * 0.25);
-      fireworks.show(7);
+      fireworks.show(2);
     }
 
     // On short screens the wish card pushes the button below the fold
@@ -585,14 +554,14 @@ function scheduleFireworks() {
   const next = () => {
     const celebrating = document.body.classList.contains("is-celebrating");
     fireworks.launch();
-    setTimeout(next, celebrating ? random(900, 2000) : random(4500, 8000));
+    setTimeout(next, celebrating ? random(5000, 8000) : random(12000, 18000));
   };
 
-  setTimeout(() => fireworks.show(3), 2600);
-  setTimeout(next, 6000);
+  setTimeout(() => fireworks.show(1), 2600);
+  setTimeout(next, 9000);
 }
 
-createStars(window.innerWidth < 640 ? 50 : 110);
+createStars(window.innerWidth < 640 ? 30 : 60);
 setupTagline();
 setupBalloons();
 setupSkyEffects();
@@ -601,5 +570,5 @@ setupSoundToggle();
 scheduleFireworks();
 
 if (!reducedMotion.matches) {
-  setTimeout(() => confetti.setAmbient(window.innerWidth < 640 ? 24 : 48), 2200);
+  setTimeout(() => confetti.setAmbient(window.innerWidth < 640 ? 8 : 16), 2200);
 }
