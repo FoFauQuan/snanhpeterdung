@@ -3,85 +3,15 @@
 //  2. A full-screen background of floating 3D hearts, gift boxes and gold dust
 // main.js tells this module when the candles are blown out or relit via window events.
 import * as THREE from "three";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { reducedMotion, isSmall, PALETTE, rand, pick, heartGeometry, createRenderer, createEnvironment, heartMaterial } from "./three-common.js";
+import { createCakeScene } from "./cake3d.js";
 
-const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const isSmall = window.innerWidth < 640;
 const PHOTO_URL = "assets/peter-dung.jpg";
 // Square crop around the face inside the 160×160 photo (UV space, origin bottom-left)
 const PHOTO_CROP = { x: 67 / 160, y: 1 - 107 / 160, size: 90 / 160 };
 
-const PALETTE = {
-  pink: 0xff6fae,
-  rose: 0xff3d7f,
-  red: 0xe8264f,
-  gold: 0xffd36e,
-  lavender: 0xb9a2ff,
-  mint: 0x7ef0d4,
-  sky: 0x7cc8ff,
-  coral: 0xff8a6b,
-  cream: 0xfff3e4,
-};
-
 let celebrating = false;
 const pointer = { x: 0, y: 0 };
-const rand = (min, max) => min + Math.random() * (max - min);
-const pick = (list) => list[Math.floor(Math.random() * list.length)];
-
-// ---------- Shared geometry ----------
-
-function createHeartGeometry(depth = 4) {
-  const s = new THREE.Shape();
-  s.moveTo(5, 5);
-  s.bezierCurveTo(5, 5, 4, 0, 0, 0);
-  s.bezierCurveTo(-6, 0, -6, 7, -6, 7);
-  s.bezierCurveTo(-6, 11, -3, 15.4, 5, 19);
-  s.bezierCurveTo(12, 15.4, 16, 11, 16, 7);
-  s.bezierCurveTo(16, 7, 16, 0, 10, 0);
-  s.bezierCurveTo(7, 0, 5, 5, 5, 5);
-
-  const geometry = new THREE.ExtrudeGeometry(s, {
-    depth,
-    bevelEnabled: true,
-    bevelThickness: 2,
-    bevelSize: 1.6,
-    bevelSegments: 6,
-    curveSegments: 24,
-  });
-  geometry.center();
-  geometry.rotateZ(Math.PI); // the classic shape is drawn point-up
-  geometry.scale(1 / 20, 1 / 20, 1 / 20);
-  return geometry;
-}
-
-const heartGeometry = createHeartGeometry();
-
-function createRenderer(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
-  return renderer;
-}
-
-function createEnvironment(renderer) {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  pmrem.dispose();
-  return env;
-}
-
-function heartMaterial(color) {
-  return new THREE.MeshPhysicalMaterial({
-    color,
-    metalness: 0.05,
-    roughness: 0.32,
-    clearcoat: 1,
-    clearcoatRoughness: 0.1,
-    envMapIntensity: 0.55,
-  });
-}
 
 // ---------- 1. Avatar medallion ----------
 
@@ -332,6 +262,45 @@ function createBackgroundScene(canvas) {
     if (!reducedMotion) burst(14);
   });
 
+  // 3D confetti shower over the whole screen when the candles are blown out
+  const CONFETTI_MAX = isSmall ? 180 : 360;
+  const confetti = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(0.34, 0.18),
+    new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.45, metalness: 0.35 }),
+    CONFETTI_MAX
+  );
+  confetti.frustumCulled = false;
+  confetti.count = 0;
+  scene.add(confetti);
+  const confettiData = [];
+  const confettiColors = [PALETTE.pink, PALETTE.gold, PALETTE.mint, PALETTE.sky, PALETTE.lavender, PALETTE.coral, 0xffffff];
+  const confettiDummy = new THREE.Object3D();
+  const tint = new THREE.Color();
+
+  function confettiShower() {
+    confettiData.length = 0;
+    for (let i = 0; i < CONFETTI_MAX; i++) {
+      const z = rand(-6, 6);
+      const half = halfSize(z);
+      confettiData.push({
+        // some pieces start already on screen so the shower is visible at once
+        p: new THREE.Vector3(rand(-half.x, half.x), rand(half.y * 0.1, half.y + 6), z),
+        fall: rand(1.6, 3.2),
+        sway: rand(0.5, 1.4),
+        phase: rand(0, Math.PI * 2),
+        rot: new THREE.Euler(rand(0, 6), rand(0, 6), rand(0, 6)),
+        spin: new THREE.Vector3(rand(-5, 5), rand(-5, 5), rand(-3, 3)),
+      });
+      confetti.setColorAt(i, tint.set(pick(confettiColors)));
+    }
+    confetti.instanceColor.needsUpdate = true;
+    confetti.count = CONFETTI_MAX;
+  }
+
+  window.addEventListener("birthday:celebrate", () => {
+    if (!reducedMotion) confettiShower();
+  });
+
   function resize() {
     view = { w: window.innerWidth, h: window.innerHeight };
     renderer.setSize(view.w, view.h, false);
@@ -343,6 +312,24 @@ function createBackgroundScene(canvas) {
 
   const camTarget = new THREE.Vector3();
   return (t, dt) => {
+    if (confetti.count) {
+      let alive = 0;
+      confettiData.forEach((c, i) => {
+        c.p.y -= c.fall * dt;
+        c.rot.x += c.spin.x * dt;
+        c.rot.y += c.spin.y * dt;
+        c.rot.z += c.spin.z * dt;
+        const bottom = -halfSize(c.p.z).y - 1;
+        if (c.p.y > bottom) alive++;
+        confettiDummy.position.set(c.p.x + Math.sin(t * c.sway * 2 + c.phase) * 0.5, c.p.y, c.p.z);
+        confettiDummy.rotation.copy(c.rot);
+        confettiDummy.updateMatrix();
+        confetti.setMatrixAt(i, confettiDummy.matrix);
+      });
+      confetti.instanceMatrix.needsUpdate = true;
+      if (!alive) confetti.count = 0;
+    }
+
     const speed = celebrating ? 2.2 : 1;
     const motion = reducedMotion ? 0 : 1;
 
@@ -403,23 +390,29 @@ function webglAvailable() {
 async function boot() {
   if (!webglAvailable()) return;
 
-  const photo = await new THREE.TextureLoader().loadAsync(PHOTO_URL);
-  photo.colorSpace = THREE.SRGBColorSpace;
-  photo.anisotropy = 4;
-  photo.repeat.set(PHOTO_CROP.size, PHOTO_CROP.size);
-  photo.offset.set(PHOTO_CROP.x, PHOTO_CROP.y);
-
   const frames = [];
-  const avatarCanvas = document.querySelector(".avatar__3d");
-  if (avatarCanvas) {
-    frames.push(createAvatarScene(avatarCanvas, photo));
-    document.querySelector(".avatar")?.classList.add("has-3d");
-  }
-  const bgCanvas = document.querySelector(".scene3d");
-  if (bgCanvas) {
-    frames.push(createBackgroundScene(bgCanvas));
-    bgCanvas.classList.add("is-ready");
-  }
+  // Each scene starts on its own, so one failing leaves the others (and the HTML fallbacks) alone
+  const mount = (selector, create, onReady) => {
+    const canvas = document.querySelector(selector);
+    if (!canvas) return;
+    try {
+      frames.push(create(canvas));
+      onReady(canvas);
+    } catch (error) {
+      console.warn(`3D ${selector} disabled:`, error);
+    }
+  };
+
+  mount(".cake__3d", createCakeScene, () => document.querySelector(".cake")?.classList.add("has-3d"));
+  mount(".scene3d", createBackgroundScene, (canvas) => canvas.classList.add("is-ready"));
+
+  new THREE.TextureLoader().loadAsync(PHOTO_URL).then((photo) => {
+    photo.colorSpace = THREE.SRGBColorSpace;
+    photo.anisotropy = 4;
+    photo.repeat.set(PHOTO_CROP.size, PHOTO_CROP.size);
+    photo.offset.set(PHOTO_CROP.x, PHOTO_CROP.y);
+    mount(".avatar__3d", (canvas) => createAvatarScene(canvas, photo), () => document.querySelector(".avatar")?.classList.add("has-3d"));
+  });
 
   window.addEventListener("pointermove", (e) => {
     pointer.x = (e.clientX / window.innerWidth) * 2 - 1;

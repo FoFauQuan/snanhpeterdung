@@ -88,7 +88,9 @@
 
         <!-- Cake -->
         <div class="cake-wrap">
-        <svg class="cake" viewBox="0 40 400 350" overflow="visible" role="img" aria-label="Bánh kem sinh nhật ba tầng với năm ngọn nến">
+        <div class="cake" role="img" aria-label="Bánh kem sinh nhật 3D ba tầng với năm ngọn nến, có tên anh Peter Dũng">
+        <canvas class="cake__3d" aria-hidden="true" title="Kéo để xoay bánh, chạm để thổi nến"></canvas>
+        <svg class="cake__svg" viewBox="0 40 400 350" overflow="visible" aria-hidden="true">
             <defs>
                 <linearGradient id="g-t1" x1="0" x2="1">
                     <stop offset="0" stop-color="#172766"/>
@@ -234,6 +236,7 @@
                 </g>
             </g>
         </svg>
+        </div>
             <div class="countdown" aria-live="polite" hidden>
                 <span class="countdown__label">Ước đi nào...</span>
                 <span class="countdown__num">3</span>

@@ -437,7 +437,8 @@ body {
 }
 
 .cake {
-  width: min(84vw, 43vh, 430px);
+  position: relative;
+  width: min(92vw, 50vh, 540px);
   height: auto;
   aspect-ratio: 400 / 350;
   cursor: pointer;
@@ -449,6 +450,45 @@ body {
 
 .cake:hover {
   transform: translateY(-4px) scale(1.015);
+}
+
+/* SVG cake: shown until (or instead of) the 3D cake */
+.cake__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.cake__3d {
+  position: absolute;
+  top: -16%;
+  left: -10%;
+  width: 120%;
+  height: 122%;
+  cursor: grab;
+  touch-action: pan-y;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+
+.cake__3d.is-dragging {
+  cursor: grabbing;
+}
+
+.cake.has-3d {
+  filter: none;
+}
+
+.cake.has-3d .cake__svg {
+  visibility: hidden;
+}
+
+.cake.has-3d .cake__3d {
+  opacity: 1;
+}
+
+.cake.has-3d:hover {
+  transform: none;
 }
 
 .cake__halo {
@@ -829,7 +869,7 @@ body {
     padding-top: 84px;
   }
   .cake {
-    width: min(60vw, 62vh, 360px);
+    width: min(64vw, 66vh, 400px);
   }
 }
 

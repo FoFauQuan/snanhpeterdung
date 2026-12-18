@@ -492,6 +492,7 @@ function setupCandles() {
 
   async function runCountdown() {
     countdown.hidden = false;
+    window.dispatchEvent(new CustomEvent("birthday:countdown"));
     for (const n of [3, 2, 1]) {
       countdownNum.textContent = n;
       countdownNum.classList.remove("is-ticking");
