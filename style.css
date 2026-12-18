@@ -100,6 +100,22 @@ body {
   z-index: 4;
 }
 
+/* three.js background: floating hearts, gifts and gold dust */
+.scene3d {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.6s ease;
+}
+
+.scene3d.is-ready {
+  opacity: 1;
+}
+
 /* ---------- Bunting ---------- */
 
 .bunting {
@@ -236,7 +252,69 @@ body {
 .sparkle--3 { --s: 16px; top: -6%; right: 14%; animation-delay: 1.4s; fill: var(--sky); }
 .sparkle--4 { --s: 18px; top: 60%; left: 6%;   animation-delay: 2s;   fill: #fff; }
 
+/* ---------- Avatar (3D medallion, photo fallback) ---------- */
+
+.avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(170px, 28vh, 260px);
+  aspect-ratio: 1;
+  margin-bottom: 4px;
+  animation: pop-in 1s var(--ease-back) 0.3s both;
+}
+
+.avatar__photo,
+.avatar__3d {
+  grid-area: 1 / 1;
+}
+
+/* Shown until (or instead of) the 3D medallion */
+.avatar__photo {
+  width: 54%;
+  aspect-ratio: 1;
+  border: 4px solid var(--gold);
+  border-radius: 50%;
+  background: url("assets/peter-dung.jpg") 95.7% 24.3% / 177.8% no-repeat;
+  box-shadow: 0 0 0 6px rgba(255, 111, 174, 0.35), 0 12px 36px rgba(255, 111, 174, 0.45);
+  transition: opacity 0.6s ease;
+}
+
+.avatar__3d {
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+
+.avatar.has-3d .avatar__photo {
+  opacity: 0;
+}
+
+.avatar.has-3d .avatar__3d {
+  opacity: 1;
+}
+
+.avatar__badge {
+  position: absolute;
+  bottom: 4%;
+  left: 50%;
+  padding: 4px 14px;
+  border-radius: 999px;
+  font: 600 0.75rem/1.4 var(--font-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--on-accent);
+  background: linear-gradient(90deg, var(--pink), var(--gold));
+  box-shadow: 0 6px 18px rgba(255, 111, 174, 0.45);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .title {
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -247,7 +325,7 @@ body {
 }
 
 .title__line {
-  font-size: clamp(2.25rem, min(6.4vw, 7.5vh), 4.5rem);
+  font-size: clamp(1.9rem, min(6.4vw, 7.5vh), 4.5rem);
   color: var(--text);
   text-shadow: 0 2px 20px rgba(124, 200, 255, 0.55);
   animation: pop-in 0.9s var(--ease-back) 0.5s both;
@@ -255,7 +333,7 @@ body {
 
 .title__name {
   padding: 0 0.15em 0.12em;
-  font-size: clamp(3.75rem, min(13vw, 14vh), 8.25rem);
+  font-size: clamp(2.5rem, min(10.5vw, 11vh), 6.75rem);
   background: linear-gradient(100deg, var(--gold) 0%, #fff0b8 25%, var(--sky) 50%, var(--mint) 70%, var(--gold) 100%);
   background-size: 200% 100%;
   -webkit-background-clip: text;
@@ -558,7 +636,7 @@ body {
   padding: 20px 24px 22px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 20px;
-  background: rgba(255, 255, 255, 0.07);
+  background: linear-gradient(160deg, rgba(42, 19, 80, 0.82), rgba(20, 12, 46, 0.86));
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.6);
@@ -605,6 +683,22 @@ body {
   vertical-align: -0.15em;
   background: var(--gold);
   animation: caret 0.8s steps(1) infinite;
+}
+
+.wish__love {
+  margin-bottom: 10px;
+  font-weight: 600;
+  color: var(--pink);
+  text-shadow: 0 0 18px rgba(255, 111, 174, 0.55);
+}
+
+.chip.chip--love {
+  background: linear-gradient(90deg, rgba(255, 111, 174, 0.35), rgba(255, 61, 127, 0.25));
+  border-color: rgba(255, 111, 174, 0.6);
+}
+
+.chip.chip--love svg {
+  fill: var(--pink);
 }
 
 .wish__chips {

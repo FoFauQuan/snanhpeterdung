@@ -387,6 +387,7 @@ function setupTagline() {
     "Chúc anh tuổi mới thật nhiều sức khỏe và niềm vui",
     "Công việc thuận lợi, thành công rực rỡ",
     "Luôn bình an bên những người thân yêu",
+    "Và năm nay nhất định phải sớm có bồ nha anh!",
   ];
   let index = 0;
 
@@ -442,7 +443,7 @@ function setupSkyEffects() {
   if (reducedMotion.matches) return;
 
   document.addEventListener("click", (event) => {
-    if (event.target.closest("button, .cake, .balloon, .wish")) return;
+    if (event.target.closest("button, .cake, .balloon, .wish, .avatar")) return;
     fireworks.explode(event.clientX, event.clientY);
   });
 
@@ -511,6 +512,7 @@ function setupCandles() {
     wish.classList.remove("is-typed");
 
     sound.playMelody();
+    window.dispatchEvent(new CustomEvent("birthday:celebrate"));
 
     if (!reducedMotion.matches) {
       const rect = cake.getBoundingClientRect();
@@ -532,6 +534,7 @@ function setupCandles() {
   function relight() {
     typingRun++;
     sound.stop();
+    window.dispatchEvent(new CustomEvent("birthday:relight"));
     cake.classList.remove("is-out");
     document.body.classList.remove("is-celebrating");
     button.classList.remove("btn--ghost");
