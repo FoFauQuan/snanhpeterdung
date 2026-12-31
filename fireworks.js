@@ -17,8 +17,15 @@ export const COLORS = {
   green: linear(0x2dff7e),
   lime: linear(0xb6ff3a),
   silver: linear(0xe6eeff),
+  orange: linear(0xff5512),
+  magenta: linear(0xff1fd0),
+  mint: linear(0x1fffc0),
 };
-const BRIGHT = ["red", "pink", "violet", "blue", "cyan", "green", "lime", "amber", "gold"].map((k) => COLORS[k]);
+// In rainbow order, so neighbours blend and opposites contrast
+export const WHEEL = ["red", "orange", "gold", "lime", "green", "mint", "cyan", "blue", "violet", "magenta", "pink"].map((k) => COLORS[k]);
+const BRIGHT = WHEEL;
+// A colour from the far side of the wheel, so two-colour shells never look like one
+const against = (color) => WHEEL[(Math.max(0, WHEEL.indexOf(color)) + 3 + Math.floor(Math.random() * 6)) % WHEEL.length];
 
 // How far a spark has travelled after t seconds, per unit of launch speed, and how far it has dropped
 const reach = (k, t) => (1 - Math.exp(-k * t)) / k;
@@ -150,8 +157,8 @@ export function createFireworks(scene, { small = false, calm = false } = {}) {
     return { mesh, geometry, uniforms, capacity, born: 0, ends: -1 };
   }
 
-  const tiny = Array.from({ length: small ? 24 : 44 }, () => createSlot(40));
-  const large = Array.from({ length: small ? 24 : 46 }, () => createSlot(small ? 340 : 560));
+  const tiny = Array.from({ length: small ? 32 : 60 }, () => createSlot(40));
+  const large = Array.from({ length: small ? 34 : 76 }, () => createSlot(small ? 340 : 560));
 
   // Lights the sky and the buildings in the colour of each burst
   const flashes = Array.from({ length: 6 }, () => ({ position: new THREE.Vector3(), color: new THREE.Color(0), power: 0, fall: 2 }));
@@ -241,7 +248,7 @@ export function createFireworks(scene, { small = false, calm = false } = {}) {
   }
 
   const shells = {
-    peony(origin, { r = 21, a = pick(BRIGHT), b = pick(BRIGHT) } = {}) {
+    peony(origin, { r = 21, a = pick(BRIGHT), b = against(a) } = {}) {
       const outer = amount(400);
       const inner = amount(130);
       const k = 1.9;
@@ -259,7 +266,7 @@ export function createFireworks(scene, { small = false, calm = false } = {}) {
       });
       return a;
     },
-    chrysanthemum(origin, { r = 23, a = pick(BRIGHT), b = COLORS.gold } = {}) {
+    chrysanthemum(origin, { r = 23, a = pick(BRIGHT), b = against(a) } = {}) {
       const n = amount(400);
       const k = 1.5;
       emit({
@@ -285,7 +292,7 @@ export function createFireworks(scene, { small = false, calm = false } = {}) {
           s.vel = direction(i, n).multiplyScalar(k * r * rand(0.6, 1));
           s.vel.y += 4;
           s.color = a;
-          s.color2 = COLORS.amber;
+          s.color2 = a === COLORS.gold ? COLORS.amber : a;
           s.life = rand(3.6, 5);
           s.trail = 1.7;
           s.size = 0.15;
@@ -294,7 +301,7 @@ export function createFireworks(scene, { small = false, calm = false } = {}) {
       });
       return a;
     },
-    palm(origin, { r = 22, a = pick(BRIGHT), b = COLORS.gold } = {}) {
+    palm(origin, { r = 22, a = pick(BRIGHT), b = against(a) } = {}) {
       const arms = 15;
       const per = small ? 6 : 10;
       const k = 1.5;
@@ -320,7 +327,7 @@ export function createFireworks(scene, { small = false, calm = false } = {}) {
       });
       return a;
     },
-    ring(origin, { r = 22, a = pick(BRIGHT), b = pick(BRIGHT) } = {}) {
+    ring(origin, { r = 22, a = pick(BRIGHT), b = against(a) } = {}) {
       const loop = amount(130);
       const core = amount(180);
       const k = 1.8;
@@ -380,6 +387,89 @@ export function createFireworks(scene, { small = false, calm = false } = {}) {
       after(splitAt, () => notify("crackle", origin));
       return a;
     },
+    // Every colour of the wheel, in slices around the ball
+    rainbow(origin, { r = 24 } = {}) {
+      const n = amount(480);
+      const k = 1.8;
+      const turn = rand(0, 1);
+      emit({
+        origin, count: n, gravity: 3, drag: k, gain: 2.3,
+        write(i, s) {
+          const d = direction(i, n, 0.05);
+          const slice = (Math.atan2(d.y, d.x) / (Math.PI * 2) + 1 + turn) % 1;
+          s.color = WHEEL[Math.floor(slice * WHEEL.length)];
+          s.vel = d.multiplyScalar(k * r * rand(0.9, 1.02));
+          s.life = rand(2, 2.8);
+          s.trail = 0.5;
+          s.size = 0.21;
+        },
+      });
+      return pick(WHEEL);
+    },
+    // Three balls inside each other, three colours
+    layers(origin, { r = 25, a = pick(WHEEL) } = {}) {
+      const start = WHEEL.indexOf(a);
+      const rings = [[amount(290), 1, a], [amount(150), 0.66, WHEEL[(start + 4) % WHEEL.length]], [amount(70), 0.34, WHEEL[(start + 7) % WHEEL.length]]];
+      const k = 1.8;
+      const sparks = rings.flatMap(([n, reachOut, color]) =>
+        Array.from({ length: n }, (_, i) => ({ vel: direction(i, n, 0.04).multiplyScalar(k * r * reachOut), color }))
+      );
+      emit({
+        origin, count: sparks.length, gravity: 2.8, drag: k, gain: 2.3,
+        write(i, s) {
+          Object.assign(s, sparks[i]);
+          s.life = rand(2, 2.6);
+          s.trail = 0.3;
+          s.size = 0.23;
+        },
+      });
+      return a;
+    },
+    // Changes colour in mid-air
+    chameleon(origin, { r = 23, a = pick(WHEEL), b = against(a) } = {}) {
+      const n = amount(420);
+      const k = 1.6;
+      emit({
+        origin, count: n, gravity: 2.6, drag: k, gain: 2.3,
+        write(i, s) {
+          s.vel = direction(i, n, 0.05).multiplyScalar(k * r * rand(0.94, 1.02));
+          s.color = a;
+          s.color2 = b;
+          s.life = rand(2.8, 3.4);
+          s.trail = 0.4;
+          s.size = 0.22;
+          s.twinkle = 0.3;
+        },
+      });
+      return a;
+    },
+    // One shell that scatters into eight small ones, each its own colour
+    bouquet(origin, { r = 22 } = {}) {
+      const heads = 8;
+      const per = small ? 40 : 66;
+      const k = 2.2;
+      const first = Math.floor(rand(0, WHEEL.length));
+      const centres = Array.from({ length: heads }, (_, i) => {
+        const angle = (i / (heads - 1)) * Math.PI * 2;
+        const out = i === heads - 1 ? 0 : r * rand(0.62, 0.82);
+        return { at: new THREE.Vector3(Math.cos(angle) * out, Math.sin(angle) * out * 0.8, rand(-5, 5)), delay: i * 0.09 };
+      });
+      emit({
+        origin, count: heads * per, gravity: 2.8, drag: k, gain: 2.4,
+        write(i, s) {
+          const head = Math.floor(i / per);
+          s.off = centres[head].at;
+          s.delay = centres[head].delay;
+          s.vel = direction(i % per, per, 0.08).multiplyScalar(k * r * 0.42);
+          s.color = WHEEL[(first + head * 3) % WHEEL.length];
+          s.life = rand(1.7, 2.3);
+          s.trail = 0.35;
+          s.size = 0.2;
+        },
+      });
+      after(0.35, () => notify("crackle", origin));
+      return WHEEL[first];
+    },
     strobe(origin, { r = 20, a = COLORS.silver } = {}) {
       const n = amount(380);
       const k = 1.7;
@@ -396,7 +486,7 @@ export function createFireworks(scene, { small = false, calm = false } = {}) {
       });
       return a;
     },
-    dahlia(origin, { r = 21, a = pick(BRIGHT), b = pick(BRIGHT) } = {}) {
+    dahlia(origin, { r = 21, a = pick(BRIGHT), b = against(a) } = {}) {
       const n = amount(420);
       const k = 1.8;
       const split = new THREE.Vector3(rand(-1, 1), rand(-1, 1), 0.2).normalize();
@@ -419,7 +509,7 @@ export function createFireworks(scene, { small = false, calm = false } = {}) {
   function burst(type, position, options = {}) {
     const color = shells[type](position, options);
     const size = (options.r || 19) / 19;
-    flash(position, color, 1.1 * size, type === "willow" ? 1.1 : 2.2);
+    flash(position, color, 0.75 * size, type === "willow" ? 1.1 : 2.2);
     notify("boom", position, size);
   }
 

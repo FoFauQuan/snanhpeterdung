@@ -18,8 +18,8 @@ const panel = document.querySelector(".panel");
 
 // Best looking first; the page steps down by itself when frames run slow
 const QUALITY = [
-  { ratio: 1.5, reflection: 768 },
-  { ratio: 1.2, reflection: 640 },
+  { ratio: 1.5, reflection: 512 },
+  { ratio: 1.2, reflection: 512 },
   { ratio: 1, reflection: 512 },
   { ratio: 0.8, reflection: 384 },
   { ratio: 0.6, reflection: 256 },
@@ -27,8 +27,8 @@ const QUALITY = [
 
 function start() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMapping = THREE.NeutralToneMapping; // keeps saturated colours; filmic curves bleach them
+  renderer.toneMappingExposure = 0.98;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(45, 1, 1, 1600);
@@ -96,16 +96,13 @@ function start() {
   const enter = {
     waiting() {
       city.sign(root.dataset.year);
-      city.setParty(0);
       show.wait();
     },
     final() {
-      city.setParty(0.6);
       show.hold();
     },
     show() {
       city.sign(root.dataset.year, "#ff5a4a");
-      city.setParty(1);
       show.start(root.dataset.year);
     },
   };
@@ -127,7 +124,7 @@ function start() {
     const target = ray.ray.intersectPlane(plane, new THREE.Vector3());
     if (!target) return;
     target.y = Math.max(target.y, 20);
-    fireworks.launch(pick(["peony", "chrysanthemum", "palm", "ring", "crossette", "dahlia"]), target, { duration: 0.75, r: rand(16, 21) });
+    fireworks.launch(pick(["rainbow", "layers", "bouquet", "chameleon", "peony", "palm", "ring", "crossette"]), target, { duration: 0.75, r: rand(16, 21) });
   });
 
   const pointer = new THREE.Vector2();
@@ -177,7 +174,7 @@ function start() {
 
     show.update(dt);
     fireworks.update(dt);
-    city.update(t, dt);
+    city.update(t);
     composer.render(dt);
   });
 

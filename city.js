@@ -78,8 +78,8 @@ function createSky(shared, noise) {
         void main() {
           vec3 dir = normalize(vWorld - cameraPosition);
           float h = max(dir.y, 0.0);
-          vec3 col = mix(vec3(0.022, 0.022, 0.095), vec3(0.004, 0.007, 0.034), smoothstep(0.05, 0.5, h));
-          col += vec3(0.27, 0.075, 0.11) * exp(-h * 11.0) * (0.65 + 0.35 * exp(-dir.x * dir.x * 6.0));
+          vec3 col = mix(vec3(0.012, 0.014, 0.060), vec3(0.003, 0.005, 0.024), smoothstep(0.05, 0.5, h));
+          col += vec3(0.13, 0.045, 0.085) * exp(-h * 12.0) * (0.65 + 0.35 * exp(-dir.x * dir.x * 6.0));
           col += vec3(0.20, 0.09, 0.02) * exp(-h * 26.0);
 
           // Smoke hanging where the shells burst, lit by whatever is burning
@@ -98,22 +98,20 @@ function createSky(shared, noise) {
   );
 }
 
-// ---------- Points of light: stars, lamps, traffic, beacons ----------
+// ---------- Points of light: stars, lamps, beacons ----------
 
-// Each light travels from `a` to `b` at `speed` (0 = stays at a); `blink` makes it pulse
+// `blink` makes a light pulse
 function createLights(list, shared) {
   const geometry = new THREE.BufferGeometry();
   const n = list.length;
-  const data = { position: new Float32Array(n * 3), aTo: new Float32Array(n * 3), aCol: new Float32Array(n * 3), aInfo: new Float32Array(n * 4) };
+  const data = { position: new Float32Array(n * 3), aCol: new Float32Array(n * 3), aInfo: new Float32Array(n * 3) };
   list.forEach((l, i) => {
-    const to = l.b || l.a;
     const c = new THREE.Color(l.color).multiplyScalar(l.power ?? 1);
     data.position.set([l.a.x, l.a.y, l.a.z], i * 3);
-    data.aTo.set([to.x, to.y, to.z], i * 3);
     data.aCol.set([c.r, c.g, c.b], i * 3);
-    data.aInfo.set([l.phase ?? Math.random(), l.speed ?? 0, l.size ?? 1, l.blink ?? 0], i * 4);
+    data.aInfo.set([Math.random(), l.size ?? 1, l.blink ?? 0], i * 3);
   });
-  for (const [name, array] of Object.entries(data)) geometry.setAttribute(name, new THREE.BufferAttribute(array, name === "aInfo" ? 4 : 3));
+  for (const [name, array] of Object.entries(data)) geometry.setAttribute(name, new THREE.BufferAttribute(array, 3));
   const points = new THREE.Points(
     geometry,
     new THREE.ShaderMaterial({
@@ -123,17 +121,16 @@ function createLights(list, shared) {
       blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */ `
         uniform float uTime, uPointScale;
-        attribute vec3 aTo, aCol;
-        attribute vec4 aInfo;
+        attribute vec3 aCol;
+        attribute vec3 aInfo;  // phase, size, blink
         varying vec3 vCol;
         void main() {
-          vec3 p = mix(position, aTo, aInfo.y > 0.0 ? fract(aInfo.x + uTime * aInfo.y) : 0.0);
-          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
           gl_Position = projectionMatrix * mv;
-          float px = aInfo.z * uPointScale / -mv.z;
+          float px = aInfo.y * uPointScale / -mv.z;
           gl_PointSize = max(px, 2.0);
           float pulse = 0.5 + 0.5 * sin(uTime * (1.5 + aInfo.x * 2.0) + aInfo.x * 40.0);
-          vCol = aCol * mix(1.0, pulse * pulse, aInfo.w) * min(1.0, px / 2.0 + 0.2);
+          vCol = aCol * mix(1.0, pulse * pulse, aInfo.z) * min(1.0, px / 2.0 + 0.2);
         }`,
       fragmentShader: /* glsl */ `
         varying vec3 vCol;
@@ -150,7 +147,7 @@ function createLights(list, shared) {
 
 // ---------- Buildings ----------
 
-const STYLE = { homes: 0, bands: 1, fins: 2, screen: 3 };
+const STYLE = { homes: 0, bands: 1, fins: 2 };
 
 function createFacadeMaterial(shared) {
   return new THREE.ShaderMaterial({
@@ -177,7 +174,7 @@ function createFacadeMaterial(shared) {
         gl_Position = projectionMatrix * viewMatrix * world;
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime, uParty;
+      uniform float uTime;
       uniform vec3 uFlashPos[6], uFlashCol[6];
       varying vec3 vWorld, vNormalW, vTint;
       varying vec2 vFace;
@@ -188,7 +185,6 @@ function createFacadeMaterial(shared) {
         q += dot(q, q.yzx + 33.33);
         return fract((q.x + q.y) * q.z);
       }
-      vec3 rainbow(float x) { return 0.5 + 0.5 * cos(6.28318 * (x + vec3(0.0, 0.33, 0.67))); }
 
       void main() {
         float up = clamp(vWorld.y / vInfo.w, 0.0, 1.0);
@@ -204,30 +200,21 @@ function createFacadeMaterial(shared) {
         vec2 aa = fwidth(g) * 0.75;
         float pane = (1.0 - smoothstep(0.32 - aa.x, 0.32 + aa.x, f.x)) * (1.0 - smoothstep(0.27 - aa.y, 0.27 + aa.y, f.y));
         float r = hash(id + vInfo.x * 91.0);
-        float shift = hash(id * 1.7 + floor(uTime * 0.07 + r * 9.0));
-        float lit = step(r * 0.75 + shift * 0.25, vInfo.z);
+        float lit = step(r, vInfo.z);
         float tone = hash(id + 7.3);
         vec3 lamp = tone < 0.62 ? vec3(1.0, 0.60, 0.24) : tone < 0.88 ? vec3(0.95, 0.86, 0.68) : vec3(0.45, 0.72, 1.0);
-        col += lamp * pane * lit * (0.18 + 0.75 * hash(id + 2.1)) * side;
+        col += lamp * pane * lit * (0.08 + 0.40 * hash(id + 2.1)) * side;
 
-        // LED lighting
-        float party = 0.65 + 0.55 * uParty;
-        float wave = 0.5 + 0.5 * sin(up * 9.0 - uTime * (1.2 + uParty * 2.4) + vInfo.x * 20.0);
-        if (vInfo.y > 0.5 && vInfo.y < 1.5) {
-          float line = smoothstep(0.80, 0.90, fract(vFace.y / 2.58));
-          col += vTint * line * (0.25 + 1.1 * wave) * party * side;
-        } else if (vInfo.y > 1.5 && vInfo.y < 2.5) {
+        // LED lighting, kept low so the fireworks stay the brightest thing in the picture
+        float wave = 0.5 + 0.5 * sin(up * 7.0 - uTime * 0.5 + vInfo.x * 20.0);
+        if (vInfo.y > 1.5) {
           float fin = smoothstep(0.34, 0.46, abs(fract(vFace.x / 1.55) - 0.5));
-          col += vTint * fin * (0.12 + 1.0 * wave * wave) * party * side;
-        } else if (vInfo.y > 2.5) {
-          vec2 px = fract(vFace / 0.43) - 0.5;
-          float dotMask = 1.0 - smoothstep(0.10, 0.22, dot(px, px));
-          float sweep = up * 0.9 + sin(vFace.x * 0.35 + uTime * 0.6) * 0.16 - uTime * (0.08 + 0.12 * uParty);
-          float shape = smoothstep(0.25, 0.75, 0.5 + 0.5 * sin(up * 16.0 + sin(vFace.x * 0.6 + uTime) * 2.0 - uTime * 1.7));
-          col += rainbow(sweep) * dotMask * (0.10 + 0.95 * shape) * party * side;
+          col += vTint * fin * (0.05 + 0.26 * wave * wave) * side;
+        } else if (vInfo.y > 0.5) {
+          float line = smoothstep(0.80, 0.90, fract(vFace.y / 2.58));
+          col += vTint * line * (0.07 + 0.26 * wave) * side;
         }
-        // Lit crown
-        col += vTint * smoothstep(0.972, 0.985, up) * step(0.5, vInfo.y) * 1.2 * side;
+        col += vTint * smoothstep(0.972, 0.985, up) * step(0.5, vInfo.y) * 0.4 * side; // lit crown
 
         // Light from the fireworks
         for (int i = 0; i < 6; i++) {
@@ -239,7 +226,7 @@ function createFacadeMaterial(shared) {
 
         // City haze: farther and lower means hazier
         float haze = smoothstep(-15.0, -170.0, vWorld.z) * 0.78 + 0.22 * exp(-vWorld.y * 0.22);
-        col = mix(col, vec3(0.13, 0.05, 0.095), haze * 0.75);
+        col = mix(col, vec3(0.060, 0.028, 0.062), haze * 0.75);
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -278,7 +265,7 @@ function createBlocks(material, count) {
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
       const style = h > 11 && random() < 0.62 ? choose([STYLE.bands, STYLE.fins, STYLE.fins]) : STYLE.homes;
-      info.set([random(), style, between(0.26, 0.6), h], i * 4);
+      info.set([random(), style, between(0.18, 0.42), h], i * 4);
       tint.set(color.set(choose(TINTS)).toArray(), i * 3);
       if (h > 17) beacons.push({ a: new THREE.Vector3(x, h + 0.4, z), color: 0xff2020, power: 2.2, size: 1.5, blink: 1 });
     }
@@ -337,8 +324,8 @@ function createFamousTowers(material) {
   // The rest of the riverfront
   parts.push(tower(-11, -13, 5.4, 4, 26, { style: STYLE.fins, tint: 0x2dffa0, lit: 0.6 }));
   parts.push(tower(-8.2, -15, 3, 4, 22, { style: STYLE.fins, tint: 0x2dffa0, lit: 0.6 }));
-  parts.push(tower(6, -12, 7, 5, 29, { style: STYLE.screen, tint: 0xffffff, lit: 0.2 }));
-  parts.push(tower(-44, -16, 6.5, 5, 23, { style: STYLE.screen, tint: 0xff7ac2, lit: 0.2 }));
+  parts.push(tower(6, -12, 7, 5, 29, { style: STYLE.bands, tint: 0x8b5cff, lit: 0.45 }));
+  parts.push(tower(-44, -16, 6.5, 5, 23, { style: STYLE.fins, tint: 0x3b82ff, lit: 0.45 }));
   parts.push(tower(-60, -18, 5, 5, 18, { style: STYLE.fins, tint: 0xff2f6d, lit: 0.5 }));
   parts.push(tower(42, -22, 5.5, 5, 22, { style: STYLE.bands, tint: 0xff3d8b, lit: 0.5 }));
   parts.push(tower(62, -26, 6, 5, 25, { style: STYLE.fins, tint: 0x8b5cff, lit: 0.5 }));
@@ -364,7 +351,7 @@ function createSign() {
   const height = 21;
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(2.62, height),
-    new THREE.MeshBasicMaterial({ map: texture, color: new THREE.Color(1.7, 1.7, 1.7) })
+    new THREE.MeshBasicMaterial({ map: texture, color: new THREE.Color(1.15, 1.15, 1.15) })
   );
   mesh.position.set(LANDMARK.x, 37.6 - height / 2, LANDMARK.z + 2.9 + 1.42);
 
@@ -384,7 +371,7 @@ function createSign() {
 
 // ---------- Ba Son bridge ----------
 
-function createBridge(shared) {
+function createBridge() {
   const group = new THREE.Group();
   const { a, b } = BRIDGE;
   const along = b.clone().sub(a);
@@ -401,54 +388,20 @@ function createBridge(shared) {
   const bend = foot.clone().lerp(top, 0.5).addScaledVector(along, 0.018);
   const mast = new THREE.Mesh(
     new THREE.TubeGeometry(new THREE.CatmullRomCurve3([foot.clone().setY(0), foot, bend, top]), 24, 0.55, 8),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.62, 0.34, 0.12) })
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.30, 0.17, 0.07) })
   );
   group.add(mast);
 
-  const positions = [];
-  const phases = [];
-  const cable = (from, to, phase) => {
-    positions.push(...from.toArray(), ...to.toArray());
-    phases.push(phase, phase + 0.35);
-  };
-  for (let i = 0; i < 26; i++) {
-    const f = i / 25;
-    cable(foot.clone().lerp(top, 0.45 + 0.55 * f), at(0.3 + 0.4 * f), f);
-    if (i < 12) cable(foot.clone().lerp(top, 0.6 + 0.4 * (i / 11)), at(0.17 - 0.14 * (i / 11)), i / 11);
+  const cables = [];
+  for (let i = 0; i < 18; i++) {
+    const f = i / 17;
+    cables.push(foot.clone().lerp(top, 0.45 + 0.55 * f), at(0.3 + 0.4 * f));
+    if (i < 9) cables.push(foot.clone().lerp(top, 0.6 + 0.4 * (i / 8)), at(0.17 - 0.14 * (i / 8)));
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("aPhase", new THREE.Float32BufferAttribute(phases, 1));
-  const cables = new THREE.LineSegments(
-    geometry,
-    new THREE.ShaderMaterial({
-      uniforms: shared,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      vertexShader: /* glsl */ `
-        attribute float aPhase;
-        varying float vPhase;
-        void main() { vPhase = aPhase; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: /* glsl */ `
-        uniform float uTime, uParty;
-        varying float vPhase;
-        void main() {
-          vec3 c = 0.5 + 0.5 * cos(6.28318 * (vPhase * 0.6 - uTime * (0.07 + 0.2 * uParty) + vec3(0.0, 0.33, 0.67)));
-          gl_FragColor = vec4(c * (0.55 + 0.45 * uParty), 1.0);
-        }`,
-    })
-  );
-  group.add(cables);
+  group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(cables), new THREE.LineBasicMaterial({ color: 0x5a4a52 })));
 
   const lights = [];
-  for (let i = 0; i <= 44; i++) lights.push({ a: at(i / 44).add(new THREE.Vector3(0, 0.75, 0)), color: 0xffb765, power: 1.4, size: 1 });
-  for (let i = 0; i < 26; i++) {
-    const near = i % 2 === 0;
-    const lane = new THREE.Vector3(near ? 0.7 : -0.7, 0.6, 0);
-    const [from, to] = near ? [b, a] : [a, b];
-    lights.push({ a: from.clone().add(lane), b: to.clone().add(lane), color: near ? 0xff3524 : 0xfff2d0, power: 1.5, size: 0.8, phase: random(), speed: 0.035 });
-  }
+  for (let i = 0; i <= 44; i++) lights.push({ a: at(i / 44).add(new THREE.Vector3(0, 0.75, 0)), color: 0xffb765, power: 0.8, size: 0.9 });
   return { group, lights };
 }
 
@@ -458,14 +411,7 @@ function createQuay() {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(620, 1, 240), new THREE.MeshBasicMaterial({ color: 0x07070f }));
   mesh.position.set(0, 0.35, -121);
   const lights = [];
-  for (let x = -165; x <= 165; x += 3.4) lights.push({ a: new THREE.Vector3(x, 1.9, -1.4), color: 0xffa04a, power: 1.7, size: 1.7 });
-  for (let i = 0; i < 90; i++) {
-    const right = i % 2 === 0;
-    const y = 1.15;
-    const from = new THREE.Vector3(right ? -165 : 165, y, right ? -2.2 : -3);
-    const to = new THREE.Vector3(right ? 165 : -165, y, from.z);
-    lights.push({ a: from, b: to, color: right ? 0xff3322 : 0xffeecb, power: 1.4, size: 0.95, phase: random(), speed: between(0.008, 0.013) });
-  }
+  for (let x = -165; x <= 165; x += 5) lights.push({ a: new THREE.Vector3(x, 1.9, -1.4), color: 0xffa04a, power: 0.9, size: 1.4 });
   return { mesh, lights };
 }
 
@@ -558,7 +504,7 @@ function createRiver(shared, noise, resolution) {
 // ---------- All together ----------
 
 export function createCity(scene, flashUniforms, { small = false } = {}) {
-  const shared = { uTime: { value: 0 }, uParty: { value: 0 }, uPointScale: { value: 1000 }, ...flashUniforms };
+  const shared = { uTime: { value: 0 }, uPointScale: { value: 1000 }, ...flashUniforms };
   const noise = createNoise();
   const facade = createFacadeMaterial(shared);
 
@@ -572,33 +518,28 @@ export function createCity(scene, flashUniforms, { small = false } = {}) {
     stars.push({ a, color: choose([0xffffff, 0xcfe0ff, 0xffe9cf]), power: between(0.15, 0.7), size: between(1.6, 3.4), blink: 0.6 });
   }
 
-  const blocks = createBlocks(facade, small ? 190 : 300);
+  const blocks = createBlocks(facade, small ? 140 : 210);
   const famous = createFamousTowers(facade);
   const sign = createSign();
-  const bridge = createBridge(shared);
+  const bridge = createBridge();
   const quay = createQuay();
   scene.add(blocks.mesh, famous.mesh, sign.mesh, bridge.group, quay.mesh);
   scene.add(createLights([...stars, ...blocks.beacons, ...famous.beacons, ...bridge.lights, ...quay.lights], shared));
 
   const boats = [
-    { z: 16, speed: 1.1, length: 13, tint: 0xff4fa0, start: 30 },
-    { z: 30, speed: -0.8, length: 10, tint: 0x35d6ff, start: 95 },
-    { z: 9, speed: -1.3, length: 8, tint: 0x5dff9a, start: 70 },
+    { z: 16, speed: 1.1, length: 12, tint: 0xffb765, start: 30 },
   ].map((options) => createBoat(shared, options));
   boats.forEach((boat) => scene.add(boat.group));
 
   const river = createRiver(shared, noise, small ? 384 : 768);
   scene.add(river);
 
-  let party = 0;
   return {
     sign: sign.write,
-    setParty: (value) => (party = value),
     setPointScale: (value) => (shared.uPointScale.value = value),
     setReflection: (size) => river.getRenderTarget().setSize(size, size),
-    update(t, dt) {
+    update(t) {
       shared.uTime.value = t;
-      shared.uParty.value += (party - shared.uParty.value) * Math.min(1, dt * 2);
       boats.forEach((boat) => boat.move(t));
     },
   };
